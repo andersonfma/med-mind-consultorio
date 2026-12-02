@@ -7,6 +7,7 @@ import { managedInstitutions } from '@/lib/faculty/access'
 import { loadFacultyDashboard, type StudentRow } from '@/lib/faculty/data'
 import { FORMATION_BANDS } from '@/lib/faculty/formation'
 import { IndexGauge, TrendLine, WeekdayBars } from '@/components/faculty/FacultyCharts'
+import { UsageFrequencyPanel } from '@/components/analytics/UsageFrequencyPanel'
 
 export const dynamic = 'force-dynamic'
 
@@ -126,6 +127,10 @@ export default async function FacultyDashboardPage({ params }: { params: Promise
       <Panel title="Janela de estudo" hint="quando a turma estuda">
         <WeekdayBars byWeekday={d.behavior.study.byWeekday} />
       </Panel>
+
+      {/* ───────── FREQUÊNCIA DE USO ───────── */}
+      <SectionTitle hint="alunos distintos × usos, por recurso, ao longo das semanas">Frequência de uso</SectionTitle>
+      <UsageFrequencyPanel series={d.usage} title="Frequência de uso por recurso — turma" />
 
       {/* ───────── TURMAS ───────── */}
       <SectionTitle hint="por período">Turmas</SectionTitle>

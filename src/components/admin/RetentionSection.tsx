@@ -28,8 +28,8 @@ export function RetentionSection({ d7, curve, lift, maturedN }: {
         </div>
 
         <div className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Qual recurso mais retém (lift)</p>
-          <p className="mb-2 mt-1 text-[11px] text-muted">lift = retenção de quem adotou − de quem não. Correlação, não causa.</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Impacto de cada recurso na retenção</p>
+          <p className="mb-2 mt-1 text-[11px] text-muted">Quanto a retenção sobe entre quem adotou o recurso vs. quem não adotou (coluna Lift = diferença em pontos). Métrica de investidor: onde apostar o produto. Correlação, não causa.</p>
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-muted">

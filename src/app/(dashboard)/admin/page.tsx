@@ -15,6 +15,8 @@ import { ReportsQueue } from './ReportsQueue'
 import { EmailBroadcast } from './EmailBroadcast'
 import { InstitutionsPanel } from './InstitutionsPanel'
 import { retentionD7, retentionCurve, featureLift, type Feature, type UserActivity } from '@/lib/admin/retention'
+import { usageFrequency, type UsageEvent, type FeatureKey } from '@/lib/analytics/usage'
+import { UsageFrequencyPanel } from '@/components/analytics/UsageFrequencyPanel'
 import { premiumSource, aggregateByFaculty, PREMIUM_SOURCE_LABEL, type PremiumSource } from '@/lib/admin/segments'
 import { allInstitutionAudiences } from '@/lib/faculty/cohortResolve'
 import { FounderCodesPanel, type FounderCode } from './FounderCodesPanel'
@@ -204,6 +206,8 @@ export default async function AdminPage() {
   const d7 = retentionD7(activity, nowMs)
   const curve = retentionCurve(activity, nowMs)
   const lift = featureLift(activity, nowMs)
+  const usageEvents: UsageEvent[] = activity.flatMap((u) => u.events.map((e) => ({ userId: u.id, feature: e.feature as FeatureKey, ts: e.ts })))
+  const usage = usageFrequency(usageEvents, nowMs, 8)
 
   const profileById = new Map(profiles.map((p) => [p.id, p]))
   const isBlocked = (u: AuthUser) => !!u.banned_until && Date.parse(u.banned_until) > Date.now()
@@ -404,6 +408,10 @@ export default async function AdminPage() {
       {/* ───────── RETENÇÃO ───────── */}
       <SectionTitle hint="o que traz o aluno de volta">Retenção</SectionTitle>
       <RetentionSection d7={d7} curve={curve} lift={lift} maturedN={d7.eligible} />
+
+      {/* ───────── FREQUÊNCIA DE USO ───────── */}
+      <SectionTitle hint="alunos distintos × usos, por recurso, ao longo das semanas">Frequência de uso</SectionTitle>
+      <UsageFrequencyPanel series={usage} title="Frequência de uso por recurso — base toda" />
 
       {/* ───────── ENGAJAMENTO ───────── */}
       <SectionTitle>Engajamento no ecossistema</SectionTitle>

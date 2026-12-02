@@ -4,6 +4,7 @@ import { ab4Averages, commAverages, type ConsultRow } from '@/lib/admin/stats'
 import { formationIndex, meanIndex, benchmarkPercentile, bandFor, FORMATION_BANDS, type ComponentScores } from './formation'
 import { groupByPeriodo, normPeriodo } from './cohort'
 import { activeDays, recencyDays, currentStreak, isAtRisk, completionFunnel, studyWindow, monthlyTrend } from './behavioral'
+import { usageFrequency, type UsageEvent, type FeatureKey } from '@/lib/analytics/usage'
 import type { ManagedInstitution } from './access'
 
 export type StudentRow = {
@@ -48,6 +49,7 @@ export type FacultyDashboard = {
     completion: number
     study: ReturnType<typeof studyWindow>
   }
+  usage: ReturnType<typeof usageFrequency> // frequência de uso por recurso (turma)
   trend: ReturnType<typeof monthlyTrend> // evolução mensal do AB4 da turma
   turmas: TurmaRow[]
   atRiskStudents: StudentRow[]
@@ -122,20 +124,22 @@ export async function loadFacultyDashboard(institution: ManagedInstitution, nowM
   const simByUser = new Map<string, { score: number; total: number }[]>()
   for (const s of sims) { const a = simByUser.get(s.user_id); if (a) a.push(s); else simByUser.set(s.user_id, [s]) }
 
-  // Eventos (ms) por user para comportamento.
+  // Eventos (ms) por user para comportamento + eventos tagueados por recurso (frequência de uso).
   const evByUser = new Map<string, number[]>()
-  const push = (uid: string | null | undefined, ts: string | null | undefined) => {
+  const taggedByUser = new Map<string, Array<{ feature: FeatureKey; ts: number }>>()
+  const push = (uid: string | null | undefined, ts: string | null | undefined, feature: FeatureKey) => {
     if (!uid || !ts) return
     const t = Date.parse(ts); if (Number.isNaN(t)) return
     const a = evByUser.get(uid); if (a) a.push(t); else evByUser.set(uid, [t])
+    const g = taggedByUser.get(uid); if (g) g.push({ feature, ts: t }); else taggedByUser.set(uid, [{ feature, ts: t }])
   }
-  for (const c of consultations) push(c.user_id, c.created_at)
-  for (const p of patients) push(p.user_id, p.created_at)
-  for (const s of sims) push(s.user_id, s.created_at)
-  for (const q of quiz) push(q.user_id, q.created_at)
-  for (const m of maps) push(m.user_id, m.created_at)
-  for (const p of posts) push(p.author_id, p.created_at)
-  for (const r of reacts) push(r.user_id, r.created_at)
+  for (const c of consultations) push(c.user_id, c.created_at, 'simulador')
+  for (const p of patients) push(p.user_id, p.created_at, 'simulador')
+  for (const s of sims) push(s.user_id, s.created_at, 'simulados')
+  for (const q of quiz) push(q.user_id, q.created_at, 'desafio')
+  for (const m of maps) push(m.user_id, m.created_at, 'mapas')
+  for (const p of posts) push(p.author_id, p.created_at, 'social')
+  for (const r of reacts) push(r.user_id, r.created_at, 'social')
 
   // Benchmark nacional-proxy: índice de TODOS os alunos da plataforma.
   const indexByUser = new Map<string, number | null>()
@@ -205,6 +209,8 @@ export async function loadFacultyDashboard(institution: ManagedInstitution, nowM
     count: rows.filter((r) => r.band === b.key).length,
   }))
   const cohortEvents = cohort.flatMap((p) => evByUser.get(p.id) ?? [])
+  const usageEvents: UsageEvent[] = cohort.flatMap((p) => (taggedByUser.get(p.id) ?? []).map((e) => ({ userId: p.id, feature: e.feature, ts: e.ts })))
+  const usage = usageFrequency(usageEvents, nowMs, 8)
   const active7 = cohort.filter((p) => { const r = recencyDays(evByUser.get(p.id) ?? [], nowMs); return r != null && r <= 7 }).length
   const allCons = cohort.flatMap((p) => consByUser.get(p.id) ?? [])
   const completion = completionFunnel(allCons.length, allCons.filter((c) => c.status === 'finished').length).rate
@@ -222,6 +228,7 @@ export async function loadFacultyDashboard(institution: ManagedInstitution, nowM
     platformMean: meanIndex(platformPop),
     bandDistribution,
     behavior: { activeDays7: active7, atRisk: rows.filter((r) => r.atRisk).length, completion, study: studyWindow(cohortEvents) },
+    usage,
     trend: monthlyTrend(trendPoints),
     turmas,
     atRiskStudents: rows.filter((r) => r.atRisk).sort((a, b) => (b.recency ?? 1e9) - (a.recency ?? 1e9)),
