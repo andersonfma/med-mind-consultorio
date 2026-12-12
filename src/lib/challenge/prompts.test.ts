@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { buildWeeklyCasePrompt, parseWeeklyCase } from './prompts'
+import { buildWeeklyCasePrompt, parseWeeklyCase, parseChallengeJudge } from './prompts'
+
+describe('parseChallengeJudge', () => {
+  it('lê os veredictos por dia', () => {
+    const v = parseChallengeJudge('{"d":[{"i":1,"leaked_stem":true,"leaked_prior":false,"facil":false},{"i":2,"leaked_stem":false,"leaked_prior":false,"facil":true}]}')
+    expect(v).toHaveLength(2)
+    expect(v![0].leaked_stem).toBe(true)
+    expect(v![1].facil).toBe(true)
+  })
+  it('null em JSON inválido', () => {
+    expect(parseChallengeJudge('não é json')).toBeNull()
+  })
+})
 
 describe('buildWeeklyCasePrompt', () => {
   it('pede Clínica Médica, 5 etapas nomeadas e JSON', () => {

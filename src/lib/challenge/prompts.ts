@@ -53,3 +53,52 @@ export function parseWeeklyCase(raw: string): GeneratedWeek | null {
     return o
   } catch { return null }
 }
+
+/** PASSE DE EDIÇÃO: reescreve o caso para remover VAZAMENTO (resposta no enunciado ou em dias
+ *  anteriores) e aumentar a dificuldade. Recebe o caso gerado; devolve o MESMO schema corrigido. */
+export function buildHardenPrompt(week: GeneratedWeek): string {
+  const caseJson = JSON.stringify({ title: week.title, true_diagnosis: week.true_diagnosis, overview: week.overview, review: week.review, days: week.days })
+  return [
+    'Você é um editor RIGOROSO de provas de residência. Recebe um "caso da semana" de 7 dias (um quiz por dia) e o REESCREVE para eliminar facilidade e VAZAMENTO de resposta.',
+    'Corrija EM CADA quiz:',
+    '1) VAZAMENTO NO ENUNCIADO: a resposta NÃO pode estar dita nem obviamente implícita no enunciado/narrativa daquele mesmo dia.',
+    '2) VAZAMENTO ENTRE DIAS: a resposta de um dia NÃO pode ser deduzível das narrativas/quizzes/explicações dos dias ANTERIORES. As narrativas dos dias 1 a 4 NÃO podem nomear nem entregar o diagnóstico verdadeiro (ele só se fecha a partir do dia 5).',
+    '3) FACILIDADE: cada quiz EXIGE raciocínio integrando os dados do caso — proibido acerto por cultura geral, eliminação óbvia ou reconhecimento imediato. Pelo menos 3 das 5 alternativas devem ser MUITO plausíveis; a correta não pode ser a única completa/mais longa; a diferença está num detalhe fino (um achado, um valor, uma contraindicação).',
+    'Dica de reescrita: prefira perguntas de 2ª ordem ("qual achado DESCARTA o principal diferencial?", "qual próximo passo MUDA a conduta?", "qual o erro mais provável aqui?") em vez de "qual o diagnóstico?".',
+    'REGRAS: mantenha o MESMO true_diagnosis, o arco do caso, os 7 estágios e EXATAMENTE 5 alternativas por quiz. A explicação deve justificar a correta E por que os 2 melhores distratores enganam.',
+    'Caso atual (JSON):',
+    caseJson,
+    '',
+    'Responda SOMENTE o JSON corrigido, MESMO schema: {title, true_diagnosis, overview, review, days[{day_index, stage, narrative, quiz{prompt, options[{key,text}], correct_key, explanation}}]}.',
+  ].join('\n')
+}
+
+export type ChallengeVerdict = { i: number; leaked_stem: boolean; leaked_prior: boolean; facil: boolean; resposta?: string; ambigua?: boolean }
+
+/** JUIZ: audita cada dia SEM ver o gabarito — vazamento, facilidade, ambiguidade e qual a
+ *  resposta correta na opinião dele (para conferir contra o gabarito marcado). */
+export function buildChallengeJudgePrompt(week: GeneratedWeek): string {
+  const list = week.days.map((d) =>
+    `DIA ${d.day_index} (${d.stage})\nNARRATIVA: ${d.narrative}\nPERGUNTA: ${d.quiz.prompt}\nALTERNATIVAS:\n${d.quiz.options.map((o) => `${o.key}) ${o.text}`).join('\n')}`,
+  ).join('\n\n')
+  return [
+    'Você audita a QUALIDADE de um "caso da semana" de residência (7 dias). Para CADA dia, considerando as narrativas dos dias anteriores como já conhecidas pelo aluno, avalie:',
+    '- resposta: a ÚNICA melhor alternativa segundo as diretrizes atuais (a letra).',
+    '- ambigua: true se mais de uma alternativa é defensável OU se o enunciado não traz um dado que DISCRIMINE a resposta.',
+    '- leaked_stem: true se a resposta está dita ou óbvia no próprio enunciado+narrativa daquele dia.',
+    '- leaked_prior: true se a resposta é deduzível das narrativas dos dias ANTERIORES (inclui o diagnóstico já nomeado/entregue antes do dia 5).',
+    '- facil: true se um bom aluno acerta SEM raciocinar sobre o caso (cultura geral/eliminação óbvia) OU se menos de 3 alternativas são realmente plausíveis.',
+    'Seja SEVERO — na dúvida, marque true.',
+    '',
+    list,
+    '',
+    'Responda SOMENTE JSON: {"d":[{"i":1,"resposta":"A","ambigua":false,"leaked_stem":false,"leaked_prior":false,"facil":false}]} — uma entrada por dia (i=day_index).',
+  ].join('\n')
+}
+
+export function parseChallengeJudge(raw: string): ChallengeVerdict[] | null {
+  try {
+    const o = JSON.parse(raw) as { d?: ChallengeVerdict[] }
+    return Array.isArray(o.d) ? o.d.filter((v) => typeof v?.i === 'number') : null
+  } catch { return null }
+}

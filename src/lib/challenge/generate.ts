@@ -2,7 +2,7 @@ import 'server-only'
 import { type SupabaseClient } from '@supabase/supabase-js'
 import { openai } from '@/lib/openai/client'
 import { MODELS } from '@/lib/openai/models'
-import { buildWeeklyCasePrompt, parseWeeklyCase, type GeneratedWeek } from './prompts'
+import { buildWeeklyCasePrompt, parseWeeklyCase, buildHardenPrompt, buildChallengeJudgePrompt, parseChallengeJudge, type GeneratedWeek } from './prompts'
 import { todayBR, ymdToUTCDate } from '@/lib/datetime'
 
 /** Gera o caso da semana + 7 quizzes coerentes (Clínica Médica). null em falha. */
@@ -14,6 +14,56 @@ export async function generateWeeklyCase(): Promise<GeneratedWeek | null> {
   }, { timeout: 60_000 })
   const raw = completion.choices[0]?.message?.content
   return raw ? parseWeeklyCase(raw) : null
+}
+
+/** Passe de EDIÇÃO: reescreve o caso para remover vazamento e endurecer. null se falhar. */
+async function hardenWeeklyCase(week: GeneratedWeek): Promise<GeneratedWeek | null> {
+  try {
+    const completion = await openai.chat.completions.create({
+      model: MODELS.generation,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: buildHardenPrompt(week) }],
+    }, { timeout: 90_000 })
+    const raw = completion.choices[0]?.message?.content
+    return raw ? parseWeeklyCase(raw) : null
+  } catch { return null }
+}
+
+/** JUIZ: audita vazamento/facilidade. Em falha, degrada p/ "limpo" (não bloqueia). */
+async function judgeWeeklyCase(week: GeneratedWeek): Promise<boolean> {
+  try {
+    const completion = await openai.chat.completions.create({
+      model: MODELS.generation,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: buildChallengeJudgePrompt(week) }],
+    }, { timeout: 90_000 })
+    const v = parseChallengeJudge(completion.choices[0]?.message?.content ?? '{}')
+    if (!v) return true
+    const correctByDay = new Map(week.days.map((d) => [d.day_index, d.quiz.correct_key]))
+    return !v.some((x) => {
+      const wrongGabarito = x.resposta != null && correctByDay.get(x.i) != null && x.resposta !== correctByDay.get(x.i)
+      return x.leaked_stem || x.leaked_prior || x.facil || x.ambigua || wrongGabarito
+    })
+  } catch { return true }
+}
+
+/** Pipeline de QUALIDADE do caso da semana: gerar → endurecer → julgar → regenerar.
+ *  Como o caso é semanal (1 geração), vale o esforço extra de calls. */
+export async function generateQualityWeeklyCase(): Promise<GeneratedWeek | null> {
+  let best: GeneratedWeek | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const raw = await generateWeeklyCase()
+    if (!raw) continue
+    let week = (await hardenWeeklyCase(raw)) ?? raw
+    best = week
+    if (await judgeWeeklyCase(week)) return week
+    // 2ª passada de edição sobre o mesmo caso antes de desistir desta geração
+    week = (await hardenWeeklyCase(week)) ?? week
+    best = week
+    if (await judgeWeeklyCase(week)) return week
+    // ainda ruim → nova geração no próximo attempt
+  }
+  return best // melhor esforço mesmo que o juiz ainda aponte algo
 }
 
 /** Segunda-feira da PRÓXIMA semana (calendário de Brasília), YYYY-MM-DD. */
@@ -55,7 +105,7 @@ export async function generateAndPersistForWeek(admin: SupabaseClient, weekStart
   const { data: existing } = await admin.from('weekly_cases').select('id').eq('week_start', weekStart).maybeSingle()
   if (existing) return { status: 'skipped', weekStart }
 
-  const week = await generateWeeklyCase()
+  const week = await generateQualityWeeklyCase()
   if (!week) return { status: 'genfail' }
 
   const { data: wc, error: wcErr } = await admin.from('weekly_cases')
