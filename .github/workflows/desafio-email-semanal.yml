@@ -1,7 +1,7 @@
 name: Email semanal do desafio
 on:
   schedule:
-    - cron: "0 11 * * 1"
+    - cron: "0 11 * * 1"→ Runs at 11:00, only on Monday
   workflow_dispatch:
 jobs:
   email:
@@ -9,4 +9,4 @@ jobs:
     steps:
       - name: Enviar email semanal do desafio
         run: |
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/weekly-challenge-email" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
+          curl -fsS --retry 4 --retry-connrefused --retry-delay 10 --max-time 120 -X POST "${{ secrets.APP_URL }}/api/cron/weekly-challenge-email" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
