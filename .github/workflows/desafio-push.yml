@@ -1,7 +1,7 @@
 name: Push diário do desafio
 on:
   schedule:
-    - cron: "0 12 * * *"
+    - cron: "0 12 * * *"→ Runs at 12:00
   workflow_dispatch:
 jobs:
   push:
@@ -9,4 +9,4 @@ jobs:
     steps:
       - name: Enviar push do desafio
         run: |
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/daily-challenge-push" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
+          curl -fsS --retry 4 --retry-connrefused --retry-delay 10 --max-time 120 -X POST "${{ secrets.APP_URL }}/api/cron/daily-challenge-push" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
