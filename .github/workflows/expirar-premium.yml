@@ -1,7 +1,7 @@
 name: Expirar premium vencido
 on:
   schedule:
-    - cron: "30 3 * * *"
+    - cron: "30 3 * * *"→ Runs at 03:30
   workflow_dispatch:
 jobs:
   expire:
@@ -9,4 +9,4 @@ jobs:
     steps:
       - name: Expirar premium
         run: |
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/expire-premium" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
+          curl -fsS --retry 4 --retry-connrefused --retry-delay 10 --max-time 120 -X POST "${{ secrets.APP_URL }}/api/cron/expire-premium" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
