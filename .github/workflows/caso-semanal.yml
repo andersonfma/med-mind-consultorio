@@ -1,7 +1,7 @@
 name: Caso da semana
 on:
   schedule:
-    - cron: "0 1 * * 1"
+    - cron: "0 1 * * 1"→ Runs at 01:00, only on Monday
   workflow_dispatch:
 jobs:
   generate:
@@ -9,4 +9,4 @@ jobs:
     steps:
       - name: Gerar caso da semana
         run: |
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/generate-weekly-case" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
+          curl -fsS --retry 4 --retry-connrefused --retry-delay 10 --max-time 120 -X POST "${{ secrets.APP_URL }}/api/cron/generate-weekly-case" -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"
