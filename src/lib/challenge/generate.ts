@@ -2,7 +2,7 @@ import 'server-only'
 import { type SupabaseClient } from '@supabase/supabase-js'
 import { openai } from '@/lib/openai/client'
 import { MODELS } from '@/lib/openai/models'
-import { buildWeeklyCasePrompt, parseWeeklyCase, buildHardenPrompt, buildChallengeJudgePrompt, parseChallengeJudge, type GeneratedWeek } from './prompts'
+import { buildWeeklyCasePrompt, parseWeeklyCase, buildHardenPrompt, buildChallengeJudgePrompt, parseChallengeJudge, shuffleWeekAnswers, type GeneratedWeek } from './prompts'
 import { todayBR, ymdToUTCDate } from '@/lib/datetime'
 
 /** Gera o caso da semana + 7 quizzes coerentes (Clínica Médica). null em falha. */
@@ -105,8 +105,9 @@ export async function generateAndPersistForWeek(admin: SupabaseClient, weekStart
   const { data: existing } = await admin.from('weekly_cases').select('id').eq('week_start', weekStart).maybeSingle()
   if (existing) return { status: 'skipped', weekStart }
 
-  const week = await generateQualityWeeklyCase()
-  if (!week) return { status: 'genfail' }
+  const base = await generateQualityWeeklyCase()
+  if (!base) return { status: 'genfail' }
+  const week = shuffleWeekAnswers(base) // distribui o gabarito (senão fica tudo A)
 
   const { data: wc, error: wcErr } = await admin.from('weekly_cases')
     .insert({ week_start: weekStart, specialty: 'Clínica Médica', title: week.title, true_diagnosis: week.true_diagnosis, overview: week.overview, review: week.review })

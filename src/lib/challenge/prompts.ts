@@ -3,6 +3,23 @@ export type GenDay = { day_index: number; stage: string; narrative: string; quiz
 export type GeneratedWeek = { title: string; true_diagnosis: string; overview: string; review: string; days: GenDay[] }
 
 const STAGES = ['anamnese', 'exame', 'complementares', 'sintese', 'conduta', 'complicacoes', 'conclusao'] as const
+const KEYS = ['A', 'B', 'C', 'D', 'E']
+
+/** Embaralha as alternativas de cada quiz e reatribui as letras, para o gabarito NÃO ficar
+ *  sempre em A (viés do modelo). `rng` injetável para teste determinístico. */
+export function shuffleWeekAnswers(week: GeneratedWeek, rng: () => number = Math.random): GeneratedWeek {
+  const days = week.days.map((d) => {
+    const tagged = d.quiz.options.map((o) => ({ text: o.text, correct: o.key === d.quiz.correct_key }))
+    for (let i = tagged.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[tagged[i], tagged[j]] = [tagged[j], tagged[i]]
+    }
+    const options = tagged.map((t, i) => ({ key: KEYS[i], text: t.text }))
+    const idx = tagged.findIndex((t) => t.correct)
+    return { ...d, quiz: { ...d.quiz, options, correct_key: KEYS[idx >= 0 ? idx : 0] } }
+  })
+  return { ...week, days }
+}
 
 export function buildWeeklyCasePrompt(): string {
   return [

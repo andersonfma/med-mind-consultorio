@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest'
-import { buildWeeklyCasePrompt, parseWeeklyCase, parseChallengeJudge } from './prompts'
+import { buildWeeklyCasePrompt, parseWeeklyCase, parseChallengeJudge, shuffleWeekAnswers } from './prompts'
+
+describe('shuffleWeekAnswers', () => {
+  const mkDay = (correct: string) => ({
+    day_index: 1, stage: 'anamnese',
+    narrative: 'n',
+    quiz: { prompt: 'p', options: [{ key: 'A', text: 'certa' }, { key: 'B', text: 'x' }, { key: 'C', text: 'y' }, { key: 'D', text: 'z' }, { key: 'E', text: 'w' }], correct_key: correct, explanation: 'e' },
+  })
+  it('reatribui letras preservando a alternativa correta pelo TEXTO', () => {
+    const week = { title: 't', true_diagnosis: 'd', overview: 'o', review: 'r', days: [mkDay('A')] }
+    // rng fixo que embaralha de forma previsível (sempre troca com o início)
+    const out = shuffleWeekAnswers(week as never, () => 0)
+    const q = out.days[0].quiz
+    const correctOpt = q.options.find((o) => o.key === q.correct_key)!
+    expect(correctOpt.text).toBe('certa') // a correta continua sendo o mesmo TEXTO
+    expect(q.options.map((o) => o.key)).toEqual(['A', 'B', 'C', 'D', 'E']) // letras sequenciais
+  })
+})
 
 describe('parseChallengeJudge', () => {
   it('lê os veredictos por dia', () => {
