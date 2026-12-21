@@ -1,7 +1,7 @@
 name: Expirar premium vencido
 on:
   schedule:
-    - cron: "30 3 * * *"→ Runs at 03:30
+    - cron: "30 3 * * *"
   workflow_dispatch:
 jobs:
   expire:
