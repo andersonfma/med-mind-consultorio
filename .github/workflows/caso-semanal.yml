@@ -1,7 +1,7 @@
 name: Caso da semana
 on:
   schedule:
-    - cron: "0 1 * * 1"→ Runs at 01:00, only on Monday
+    - cron: "0 1 * * 1"
   workflow_dispatch:
 jobs:
   generate:
