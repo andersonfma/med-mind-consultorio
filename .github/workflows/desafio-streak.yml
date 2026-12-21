@@ -1,7 +1,7 @@
 name: Lembrete de sequência (noite)
 on:
   schedule:
-    - cron: "0 22 * * *"→ Runs at 22:00  # ~19h BRT; o agendador do GitHub pode atrasar, mas ainda antes da virada em Brasília
+    - cron: "0 22 * * *"  # ~19h BRT; o agendador do GitHub pode atrasar, mas ainda antes da virada em Brasília
   workflow_dispatch:
 jobs:
   streak:
