@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import OpenAI from 'openai'
 import {
   buildWeeklyCasePrompt, buildHardenPrompt, buildChallengeJudgePrompt,
-  parseWeeklyCase, parseChallengeJudge, type GeneratedWeek,
+  parseWeeklyCase, parseChallengeJudge, shuffleWeekAnswers, type GeneratedWeek,
 } from './prompts'
 
 const LIVE = process.env.RUN_LIVE_EVAL === '1'
@@ -52,14 +52,16 @@ describe.skipIf(!LIVE)('regenera caso da semana (pipeline de qualidade)', () => 
       console.log(`[attempt ${a}] ainda com ressalvas, ${a < 2 ? 'regenerando' : 'usando melhor esforço'}`)
     }
     if (!week) { console.log('FALHA: sem caso'); return }
+    week = shuffleWeekAnswers(week) // distribui o gabarito (senão fica tudo A)
     console.log('novo diagnóstico:', week.true_diagnosis)
 
-    // substitui o caso vigente
-    const today = new Date().toISOString().slice(0, 10)
-    const cur = await rest(`weekly_cases?select=id,week_start&week_start=lte.${today}&order=week_start.desc&limit=1`).then((r) => r.json())
-    if (!cur.length) { console.log('nenhum caso vigente'); return }
-    const { id: oldId, week_start } = cur[0]
-    await rest(`weekly_cases?id=eq.${oldId}`, { method: 'DELETE' })
+    // week_start = segunda-feira da semana CORRENTE em Brasília (UTC-3)
+    const br = new Date(Date.now() - 3 * 3_600_000)
+    const dow = br.getUTCDay(); const back = dow === 0 ? 6 : dow - 1
+    const mon = new Date(Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate() - back))
+    const week_start = mon.toISOString().slice(0, 10)
+    const exists = await rest(`weekly_cases?select=id&week_start=eq.${week_start}`).then((r) => r.json())
+    if (exists.length) { await rest(`weekly_cases?id=eq.${exists[0].id}`, { method: 'DELETE' }) } // substitui se já houver
     const wc = await rest('weekly_cases', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ week_start, specialty: 'Clínica Médica', title: week.title, true_diagnosis: week.true_diagnosis, overview: week.overview, review: week.review }) }).then((r) => r.json())
     const caseId = wc[0].id
     for (const d of week.days) {
